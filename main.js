@@ -10824,17 +10824,12 @@ function parseSectionHeader(line) {
 function hasCooklangSyntax(body) {
   return /@\w|#\w|~[\w{]/.test(body);
 }
-function parseCooklangBody(body) {
-  const ingredients = [];
-  const cookware = [];
-  const timers = [];
+function collectBodySections(body, parseLine) {
   const sections = [];
   let currentSection = { name: "", steps: [] };
   for (const line of body.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    if (trimmed.startsWith("--")) continue;
-    if (trimmed.startsWith("[-")) continue;
     const sectionName = parseSectionHeader(trimmed);
     if (sectionName != null) {
       if (currentSection.name !== "" || currentSection.steps.length > 0) {
@@ -10843,12 +10838,27 @@ function parseCooklangBody(body) {
       currentSection = { name: sectionName, steps: [] };
       continue;
     }
-    const tokens = tokenizeCooklangLine(trimmed, ingredients, cookware, timers);
-    currentSection.steps.push({ tokens, raw: trimmed });
+    const step = parseLine(trimmed, currentSection.name);
+    if (step !== null) {
+      currentSection.steps.push(step);
+    }
   }
   if (currentSection.name !== "" || currentSection.steps.length > 0) {
     sections.push(currentSection);
   }
+  return sections;
+}
+function parseCooklangBody(body) {
+  const ingredients = [];
+  const cookware = [];
+  const timers = [];
+  const sections = collectBodySections(body, (trimmed) => {
+    if (trimmed.startsWith("--") || trimmed.startsWith("[-")) {
+      return null;
+    }
+    const tokens = tokenizeCooklangLine(trimmed, ingredients, cookware, timers);
+    return { tokens, raw: trimmed };
+  });
   return { ingredients, cookware, timers, sections };
 }
 var PLAIN_INGREDIENT_RE = /^([\d½¼¾⅓⅔⅛⅜⅝⅞/\s.-]+)?((?:ounces?|oz|pounds?|lbs?|cups?|tablespoons?|tbsp|teaspoons?|tsp|cloves?|medium|large|small|pieces?|slices?|cans?|grams?|g|ml|liters?|pinch(?:es)?|heads?|bunche?s?|stalks?|sprigs?|inches?|dashes?)[.)]*\s+)?(.+)/i;
@@ -10873,25 +10883,10 @@ function parsePlainTextBody(body) {
   const ingredients = [];
   const cookware = [];
   const timers = [];
-  const sections = [];
-  let currentSection = { name: "", steps: [] };
-  for (const line of body.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const sectionName = parseSectionHeader(trimmed);
-    if (sectionName != null) {
-      if (currentSection.name !== "" || currentSection.steps.length > 0) {
-        sections.push(currentSection);
-      }
-      currentSection = { name: sectionName, steps: [] };
-      continue;
-    }
-    const step = /ingredients/i.test(currentSection.name) ? parsePlainTextIngredientStep(trimmed, ingredients) : { tokens: [{ type: "text", value: trimmed }], raw: trimmed };
-    currentSection.steps.push(step);
-  }
-  if (currentSection.name !== "" || currentSection.steps.length > 0) {
-    sections.push(currentSection);
-  }
+  const sections = collectBodySections(
+    body,
+    (trimmed, sectionName) => /ingredients/i.test(sectionName) ? parsePlainTextIngredientStep(trimmed, ingredients) : { tokens: [{ type: "text", value: trimmed }], raw: trimmed }
+  );
   return { ingredients, cookware, timers, sections };
 }
 function parseRecipe(text) {

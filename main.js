@@ -33,7 +33,7 @@ var import_view2 = require("@codemirror/view");
 var import_state2 = require("@codemirror/state");
 var import_commands = require("@codemirror/commands");
 
-// ../../node_modules/.bun/@lezer+common@1.5.6/node_modules/@lezer/common/dist/index.js
+// ../../node_modules/.bun/@lezer+common@1.5.7/node_modules/@lezer/common/dist/index.js
 var DefaultBufferLength = 1024;
 var nextPropID = 0;
 var Range = class {
@@ -1283,7 +1283,6 @@ function buildTree(data) {
   let contextHash = 0, lookAhead = 0;
   function takeNode(parentStart, minPos, children2, positions2, inRepeat, depth) {
     let { id, start, end, size } = cursor;
-    let lookAheadAtStart = lookAhead, contextAtStart = contextHash;
     if (size < 0) {
       cursor.next();
       if (size == -1) {
@@ -1311,6 +1310,7 @@ function buildTree(data) {
       node = new TreeBuffer(data2, end - buffer2.start, nodeSet2);
       startPos = buffer2.start - parentStart;
     } else {
+      let lookAheadAtStart = lookAhead, contextAtStart = contextHash;
       let endPos = cursor.pos - size;
       cursor.next();
       let localChildren = [], localPositions = [];
@@ -1319,7 +1319,7 @@ function buildTree(data) {
       while (cursor.pos > endPos) {
         if (localInRepeat >= 0 && cursor.id == localInRepeat && cursor.size >= 0) {
           if (cursor.end <= lastEnd - maxBufferLength) {
-            makeRepeatLeaf(localChildren, localPositions, start, lastGroup, cursor.end, lastEnd, localInRepeat, groupLookAhead, contextAtStart);
+            makeRepeatLeaf(localChildren, localPositions, start, lastGroup, cursor.end, lastEnd, localInRepeat, groupLookAhead, contextHash);
             lastGroup = localChildren.length;
             lastEnd = cursor.end;
             groupLookAhead = lookAhead;
@@ -1330,7 +1330,7 @@ function buildTree(data) {
         } else {
           if (localInRepeat >= 0 && cursor.size == -1 && reused[cursor.id].type == nodeSet2.types[localInRepeat]) {
             if (lastGroup < localChildren.length)
-              makeRepeatLeaf(localChildren, localPositions, start, lastGroup, cursor.end, lastEnd, localInRepeat, groupLookAhead, contextAtStart);
+              makeRepeatLeaf(localChildren, localPositions, start, lastGroup, cursor.end, lastEnd, localInRepeat, groupLookAhead, contextHash);
             lastGroup = localChildren.length + 1;
             lastEnd = cursor.start;
             groupLookAhead = lookAhead;
@@ -1339,11 +1339,11 @@ function buildTree(data) {
         }
       }
       if (localInRepeat >= 0 && lastGroup > 0 && lastGroup < localChildren.length)
-        makeRepeatLeaf(localChildren, localPositions, start, lastGroup, start, lastEnd, localInRepeat, groupLookAhead, contextAtStart);
+        makeRepeatLeaf(localChildren, localPositions, start, lastGroup, start, lastEnd, localInRepeat, groupLookAhead, contextHash);
       localChildren.reverse();
       localPositions.reverse();
       if (localInRepeat > -1 && lastGroup > 0) {
-        let make = makeBalanced(type, contextAtStart);
+        let make = makeBalanced(type);
         node = balanceRange(type, localChildren, localPositions, 0, localChildren.length, 0, end - start, make, make);
       } else {
         node = makeTree(type, localChildren, localPositions, end - start, lookAheadAtStart - end, contextAtStart);
@@ -1382,8 +1382,9 @@ function buildTree(data) {
       positions2.push(start - parentStart);
     }
   }
-  function makeBalanced(type, contextHash2) {
+  function makeBalanced(type) {
     return (children2, positions2, length2) => {
+      var _a3;
       let lookAhead2 = 0, lastI = children2.length - 1, last, lookAheadProp;
       if (lastI >= 0 && (last = children2[lastI]) instanceof Tree) {
         if (!lastI && last.type == type && last.length == length2)
@@ -1391,6 +1392,12 @@ function buildTree(data) {
         if (lookAheadProp = last.prop(NodeProp.lookAhead))
           lookAhead2 = positions2[lastI] + last.length + lookAheadProp - length2;
       }
+      let contextHash2 = 0;
+      for (let i = 0; i < children2.length; i++)
+        if (children2[i] instanceof Tree) {
+          contextHash2 = (_a3 = children2[i].prop(NodeProp.contextHash)) !== null && _a3 !== void 0 ? _a3 : 0;
+          break;
+        }
       return makeTree(type, children2, positions2, length2, lookAhead2, contextHash2);
     };
   }
